@@ -1,0 +1,133 @@
+# ShecanAndroid 0.2.0 - manual Codemagic build, independent of GitHub Actions.
+# Add THIS file at the repository root. Do not put personal Shecan URLs in CI.
+# Free-tier machine: mac_mini_m2 on a PERSONAL Codemagic account.
+# No automatic triggers, paid machine, store publishing, or signing secrets required.
+workflows:
+  shecan-android-debug:
+    name: Shecan Android - Debug APK
+    instance_type: mac_mini_m2
+    max_build_duration: 40
+    environment:
+      java: 17
+      vars:
+        SHECAN_GRADLE_VERSION: "9.4.1"
+        SHECAN_ANDROID_API: "37"
+        SHECAN_BUILD_TOOLS: "36.0.0"
+    cache:
+      cache_paths:
+        - ~/.gradle/caches
+    scripts:
+      - name: Locate the Android project
+        script: |
+          #!/usr/bin/env bash
+          set -euo pipefail
+          : "${CM_BUILD_DIR:?Codemagic build directory is missing}"
+          : "${CM_ENV:?Codemagic environment file is missing}"
+          mkdir -p "$CM_BUILD_DIR/ci-reports" "$CM_BUILD_DIR/ci-output"
+          PROJECT_ROOT=""
+          for candidate in "$CM_BUILD_DIR" "$CM_BUILD_DIR/ShecanAndroid"; do
+            if [[ -f "$candidate/settings.gradle.kts" && -f "$candidate/app/build.gradle.kts" ]]; then
+              PROJECT_ROOT="$candidate"
+              break
+            fi
+          done
+          if [[ -z "$PROJECT_ROOT" ]]; then
+            echo 'Android source not found. Extract the source ZIP before uploading.' >&2
+            echo 'Expected app/ and settings.gradle.kts at the repository root or in ShecanAndroid/.' >&2
+            exit 1
+          fi
+          for file in tools/test-core.sh tools/JavaSyntaxCheck.java tools/check-contracts.py; do
+            [[ -f "$PROJECT_ROOT/$file" ]] || { echo "Missing project file: $file" >&2; exit 1; }
+          done
+          printf 'SHECAN_ROOT=%s\n' "$PROJECT_ROOT" >> "$CM_ENV"
+          printf 'Project root: %s\n' "$PROJECT_ROOT" | tee "$CM_BUILD_DIR/ci-reports/project.txt"
+          java -version 2>&1 | tee "$CM_BUILD_DIR/ci-reports/java-version.txt"
+
+      - name: Run existing core tests and source checks
+        script: |
+          #!/usr/bin/env bash
+          set -euo pipefail
+          cd "$SHECAN_ROOT"
+          bash tools/test-core.sh 2>&1 | tee "$CM_BUILD_DIR/ci-reports/core-tests.txt"
+          java tools/JavaSyntaxCheck.java 2>&1 | tee "$CM_BUILD_DIR/ci-reports/java-syntax.txt"
+          python3 tools/check-contracts.py 2>&1 | tee "$CM_BUILD_DIR/ci-reports/source-contracts.txt"
+
+      - name: Install the pinned Gradle distribution
+        script: |
+          #!/usr/bin/env bash
+          set -euo pipefail
+          TOOLS_DIR="$CM_BUILD_DIR/.codemagic-tools"
+          mkdir -p "$TOOLS_DIR"
+          cd "$TOOLS_DIR"
+          ARCHIVE="gradle-${SHECAN_GRADLE_VERSION}-bin.zip"
+          BASE_URL="https://services.gradle.org/distributions"
+          curl --fail --location --retry 3 --connect-timeout 30 --max-time 600 \
+            "$BASE_URL/$ARCHIVE" --output "$ARCHIVE"
+          curl --fail --location --retry 3 --connect-timeout 30 --max-time 120 \
+            "$BASE_URL/$ARCHIVE.sha256" --output "$ARCHIVE.sha256"
+          CHECKSUM="$(tr -d '[:space:]' < "$ARCHIVE.sha256")"
+          [[ "$CHECKSUM" =~ ^[[:xdigit:]]{64}$ ]] || { echo 'Invalid Gradle checksum response.' >&2; exit 1; }
+          printf '%s  %s\n' "$CHECKSUM" "$ARCHIVE" | shasum -a 256 -c -
+          unzip -q -o "$ARCHIVE"
+          GRADLE_BIN="$TOOLS_DIR/gradle-${SHECAN_GRADLE_VERSION}/bin/gradle"
+          chmod +x "$GRADLE_BIN"
+          printf 'SHECAN_GRADLE=%s\n' "$GRADLE_BIN" >> "$CM_ENV"
+          "$GRADLE_BIN" --version 2>&1 | tee "$CM_BUILD_DIR/ci-reports/gradle-version.txt"
+
+      - name: Prepare Android SDK 37
+        script: |
+          #!/usr/bin/env bash
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          [[ -n "$SDK_ROOT" && -d "$SDK_ROOT" ]] || { echo 'Android SDK is missing from this build machine.' >&2; exit 1; }
+          SDK_MANAGER="$(command -v sdkmanager || true)"
+          if [[ -z "$SDK_MANAGER" ]]; then
+            SDK_MANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          fi
+          [[ -x "$SDK_MANAGER" ]] || { echo 'Android SDK command-line tools were not found.' >&2; exit 1; }
+          # Ignore only yes receiving SIGPIPE when sdkmanager closes its input.
+          # Actual sdkmanager or tee errors still fail this step via pipefail.
+          (yes || true) | "$SDK_MANAGER" --sdk_root="$SDK_ROOT" --licenses \
+            2>&1 | tee "$CM_BUILD_DIR/ci-reports/sdk-licenses.txt"
+          "$SDK_MANAGER" --sdk_root="$SDK_ROOT" --channel=0 \
+            "platforms;android-${SHECAN_ANDROID_API}" "build-tools;${SHECAN_BUILD_TOOLS}" \
+            2>&1 | tee "$CM_BUILD_DIR/ci-reports/sdk-install.txt"
+          [[ -s "$SDK_ROOT/platforms/android-${SHECAN_ANDROID_API}/android.jar" ]] || { echo 'Required Android platform was not installed.' >&2; exit 1; }
+          [[ -x "$SDK_ROOT/build-tools/${SHECAN_BUILD_TOOLS}/apksigner" ]] || { echo 'Required Android build tools were not installed.' >&2; exit 1; }
+          printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\n' "$SDK_ROOT" "$SDK_ROOT" >> "$CM_ENV"
+          printf 'sdk.dir=%s\n' "$SDK_ROOT" > "$SHECAN_ROOT/local.properties"
+
+      - name: Build and lint the debug APK
+        script: |
+          #!/usr/bin/env bash
+          set -euo pipefail
+          cd "$SHECAN_ROOT"
+          # 0.2.0 uses AndroidX WorkManager, but its gradle.properties disables AndroidX.
+          # This command-line setting corrects the build without editing app source.
+          "$SHECAN_GRADLE" --no-daemon --console=plain --stacktrace \
+            -Pandroid.useAndroidX=true \
+            :app:lintDebug :app:assembleDebug \
+            2>&1 | tee "$CM_BUILD_DIR/ci-reports/android-build.txt"
+
+      - name: Verify and export the APK
+        script: |
+          #!/usr/bin/env bash
+          set -euo pipefail
+          APK="$SHECAN_ROOT/app/build/outputs/apk/debug/app-debug.apk"
+          [[ -s "$APK" ]] || { echo 'Build completed without the expected APK.' >&2; exit 1; }
+          "$ANDROID_HOME/build-tools/${SHECAN_BUILD_TOOLS}/apksigner" verify --verbose --print-certs "$APK" \
+            2>&1 | tee "$CM_BUILD_DIR/ci-reports/apk-signature.txt"
+          cp "$APK" "$CM_BUILD_DIR/ci-output/ShecanAndroid-0.2.0-debug.apk"
+          cd "$CM_BUILD_DIR/ci-output"
+          shasum -a 256 ShecanAndroid-0.2.0-debug.apk > SHA256SUMS.txt
+          printf '%s\n' \
+            'Debug APK for testing, not a Play Store release.' \
+            'Fresh CI machines may use different debug signing keys. Stable upgrades need a persistent private signing key.' \
+            'APK assembly is not a Pixel 7 runtime test or a battery-use measurement.' \
+            'Never upload your personal Shecan update URL or token to the repository or build settings.' \
+            > BUILD-NOTES.txt
+    artifacts:
+      - ci-output/*.apk
+      - ci-output/*.txt
+      - ci-reports/*.txt
+      - "**/app/build/reports/lint-results*"
