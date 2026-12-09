@@ -1,0 +1,71 @@
+name: Build Shecan Android
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.4.1'
+      - name: Install Android SDK
+        run: sdkmanager 'platforms;android-37' 'build-tools;36.0.0'
+      - name: Validate source and execute core tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p reports dist
+          bash tools/test-core.sh | tee reports/core-tests.txt
+          java tools/JavaSyntaxCheck.java | tee reports/syntax-check.txt
+          python3 tools/check-contracts.py | tee reports/source-contracts.txt
+      - name: Build and lint APK
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          SHECAN_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          SHECAN_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          SHECAN_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          mkdir -p reports dist
+          if [[ -n "$KEYSTORE_BASE64" ]]; then
+            : "${SHECAN_STORE_PASSWORD:?Missing store password}"
+            : "${SHECAN_KEY_ALIAS:?Missing key alias}"
+            : "${SHECAN_KEY_PASSWORD:?Missing key password}"
+            export SHECAN_KEYSTORE_FILE="$RUNNER_TEMP/shecan-signing.jks"
+            printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$SHECAN_KEYSTORE_FILE"
+            chmod 600 "$SHECAN_KEYSTORE_FILE"
+            trap 'rm -f "$SHECAN_KEYSTORE_FILE"' EXIT
+            gradle --no-daemon :app:lintRelease :app:assembleRelease 2>&1 | tee reports/android-build.txt
+            cp app/build/outputs/apk/release/app-release.apk dist/ShecanAndroid-0.2.0.apk
+          else
+            gradle --no-daemon :app:lintDebug :app:assembleDebug 2>&1 | tee reports/android-build.txt
+            cp app/build/outputs/apk/debug/app-debug.apk dist/ShecanAndroid-0.2.0-debug.apk
+            printf '%s\n' 'Debug test build; fresh CI runners generate different debug signing keys. Use persistent release signing for upgrades without reinstalling.' > dist/DEBUG-SIGNING-NOTE.txt
+          fi
+          for apk in dist/*.apk; do
+            "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$apk" >> reports/apk-signature.txt
+          done
+          (cd dist && sha256sum *.apk > SHA256SUMS.txt)
+      - name: Upload APK and reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ShecanAndroid-build-output
+          path: |
+            dist/
+            reports/
+            app/build/reports/
+          if-no-files-found: warn
+          retention-days: 14
