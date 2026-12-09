@@ -1,0 +1,2 @@
+PASS: 109616 assertions; 5000 hostile hosts; 10000 duplicate network events; 50000 seeded state-machine events.
+Scope: production Java core only. Not an Android compilation, device test, HTTP integration test or battery measurement.

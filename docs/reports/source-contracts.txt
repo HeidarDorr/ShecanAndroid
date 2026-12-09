@@ -1,0 +1,2 @@
+PASS: 51 structural checks; 16 production Java sources; XML resources parsed.
+Scope: source structure only; not Android API resolution, manifest merge, Lint, emulator or device validation.

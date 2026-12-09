@@ -1,0 +1,2 @@
+PASS: workflow YAML parsed and expected dispatch/build/upload structure checked.
+Scope: not GitHub Actions execution, actionlint, Gradle build or APK validation.
