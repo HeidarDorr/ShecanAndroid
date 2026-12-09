@@ -1,4 +1,7 @@
-# ShecanAndroid 0.2.0 - manual Codemagic build, independent of GitHub Actions.
+# ShecanAndroid 0.2.0 - SDK 37.0 buildfix 1 (2026-12-09).
+# Replaces the original codemagic.yaml. Put it at the repository root.
+# Corrects the SDK package AND the compileSdk DSL in the build checkout.
+# Does not change application behavior, targetSdk, minSdk, app version or GitHub source.
 # Add THIS file at the repository root. Do not put personal Shecan URLs in CI.
 # Free-tier machine: mac_mini_m2 on a PERSONAL Codemagic account.
 # No automatic triggers, paid machine, store publishing, or signing secrets required.
@@ -12,6 +15,7 @@ workflows:
       vars:
         SHECAN_GRADLE_VERSION: "9.4.1"
         SHECAN_ANDROID_API: "37"
+        SHECAN_ANDROID_PLATFORM: "37.0"
         SHECAN_BUILD_TOOLS: "36.0.0"
     cache:
       cache_paths:
@@ -74,7 +78,7 @@ workflows:
           printf 'SHECAN_GRADLE=%s\n' "$GRADLE_BIN" >> "$CM_ENV"
           "$GRADLE_BIN" --version 2>&1 | tee "$CM_BUILD_DIR/ci-reports/gradle-version.txt"
 
-      - name: Prepare Android SDK 37
+      - name: Prepare Android SDK 37.0 (buildfix 1)
         script: |
           #!/usr/bin/env bash
           set -euo pipefail
@@ -85,25 +89,114 @@ workflows:
             SDK_MANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
           fi
           [[ -x "$SDK_MANAGER" ]] || { echo 'Android SDK command-line tools were not found.' >&2; exit 1; }
+
+          # API level and SDK package ID are not interchangeable. Android API 37
+          # is published as platforms;android-37.0. No preview SDK or downgrade is
+          # silently selected, and no symlink is used to disguise a different SDK.
+          PLATFORM_PACKAGE="platforms;android-${SHECAN_ANDROID_PLATFORM}"
+          export PLATFORM_PACKAGE
+          "$SDK_MANAGER" --sdk_root="$SDK_ROOT" --list --channel=0 \
+            2>&1 | tee "$CM_BUILD_DIR/ci-reports/sdk-packages.txt"
+          python3 - <<'PY_CHECK_PACKAGE'
+          import os
+          from pathlib import Path
+          report = Path(os.environ["CM_BUILD_DIR"]) / "ci-reports/sdk-packages.txt"
+          packages = {
+              line.split("|", 1)[0].strip()
+              for line in report.read_text(errors="replace").splitlines()
+              if "|" in line
+          }
+          expected = os.environ["PLATFORM_PACKAGE"]
+          if expected not in packages:
+              raise SystemExit(
+                  f"Required SDK package {expected!r} is not listed on channel 0. "
+                  "See ci-reports/sdk-packages.txt. No different SDK was selected."
+              )
+          print("Verified SDK package in repository list:", expected)
+          PY_CHECK_PACKAGE
+
           # Ignore only yes receiving SIGPIPE when sdkmanager closes its input.
-          # Actual sdkmanager or tee errors still fail this step via pipefail.
+          # sdkmanager/tee failures still fail this step via pipefail.
           (yes || true) | "$SDK_MANAGER" --sdk_root="$SDK_ROOT" --licenses \
             2>&1 | tee "$CM_BUILD_DIR/ci-reports/sdk-licenses.txt"
           "$SDK_MANAGER" --sdk_root="$SDK_ROOT" --channel=0 \
-            "platforms;android-${SHECAN_ANDROID_API}" "build-tools;${SHECAN_BUILD_TOOLS}" \
+            "$PLATFORM_PACKAGE" "build-tools;${SHECAN_BUILD_TOOLS}" \
             2>&1 | tee "$CM_BUILD_DIR/ci-reports/sdk-install.txt"
-          [[ -s "$SDK_ROOT/platforms/android-${SHECAN_ANDROID_API}/android.jar" ]] || { echo 'Required Android platform was not installed.' >&2; exit 1; }
+          [[ -s "$SDK_ROOT/platforms/android-${SHECAN_ANDROID_PLATFORM}/android.jar" ]] || { echo 'Required Android platform JAR was not installed.' >&2; exit 1; }
           [[ -x "$SDK_ROOT/build-tools/${SHECAN_BUILD_TOOLS}/apksigner" ]] || { echo 'Required Android build tools were not installed.' >&2; exit 1; }
           printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\n' "$SDK_ROOT" "$SDK_ROOT" >> "$CM_ENV"
           printf 'sdk.dir=%s\n' "$SDK_ROOT" > "$SHECAN_ROOT/local.properties"
+
+          # Repair the 0.2.0 build configuration in this CI checkout only.
+          # This does not write to GitHub, alter targetSdk/minSdk, or touch app logic.
+          # Installing 37.0 without this change would leave Gradle looking for 37.
+          python3 - <<'PY_CONFIGURE_SDK' 2>&1 | tee "$CM_BUILD_DIR/ci-reports/sdk-configuration.txt"
+          import os
+          import re
+          from pathlib import Path
+
+          root = Path(os.environ["SHECAN_ROOT"])
+          api = os.environ["SHECAN_ANDROID_API"]
+          platform = os.environ["SHECAN_ANDROID_PLATFORM"]
+          if api != "37" or platform != "37.0":
+              raise SystemExit("This buildfix is pinned to Android API 37 / platform 37.0.")
+
+          path = root / "app/build.gradle.kts"
+          text = path.read_text(encoding="utf-8")
+          if len(re.findall(r"(?m)^\s*targetSdk\s*=\s*37\s*$", text)) != 1:
+              raise SystemExit("Unexpected targetSdk; refusing to silently change the app's target API.")
+
+          old = re.compile(r"(?m)^([ \t]*)compileSdk[ \t]*=[ \t]*37[ \t]*(?://[^\n]*)?$")
+          def replacement(match):
+              indent = match.group(1)
+              return "\n".join([
+                  indent + "compileSdk {",
+                  indent + "    version = release(37) {",
+                  indent + "        minorApiLevel = 0",
+                  indent + "    }",
+                  indent + "}",
+              ])
+          new_text, count = old.subn(replacement, text)
+          already_fixed = re.compile(
+              r"compileSdk\s*\{\s*version\s*=\s*release\(37\)\s*\{\s*"
+              r"minorApiLevel\s*=\s*0\s*\}\s*\}"
+          )
+          if count == 1:
+              pass
+          elif count == 0 and len(already_fixed.findall(text)) == 1:
+              new_text = text
+          else:
+              raise SystemExit("Unexpected compileSdk configuration. Apply the 37.0 DSL explicitly before building.")
+
+          props_path = root / "gradle.properties"
+          props = props_path.read_text(encoding="utf-8") if props_path.exists() else ""
+          new_props, prop_count = re.subn(
+              r"(?m)^[ \t]*android\.useAndroidX[ \t]*=[^\n]*$", "android.useAndroidX=true", props
+          )
+          if prop_count > 1:
+              raise SystemExit("Duplicate android.useAndroidX properties; resolve them before building.")
+          if prop_count == 0:
+              new_props = props.rstrip() + "\nandroid.useAndroidX=true\n"
+
+          if new_text != text:
+              path.write_text(new_text, encoding="utf-8")
+          if new_props != props:
+              props_path.write_text(new_props, encoding="utf-8")
+          print("Buildfix: sdk37.0-v1")
+          print("compileSdk: release(37) { minorApiLevel = 0 }")
+          print("SDK package: platforms;android-37.0")
+          print("targetSdk: 37 (unchanged); minSdk and app version unchanged")
+          print("android.useAndroidX=true")
+          print("Only this CI checkout was edited; no changes were pushed to the repository.")
+          PY_CONFIGURE_SDK
 
       - name: Build and lint the debug APK
         script: |
           #!/usr/bin/env bash
           set -euo pipefail
           cd "$SHECAN_ROOT"
-          # 0.2.0 uses AndroidX WorkManager, but its gradle.properties disables AndroidX.
-          # This command-line setting corrects the build without editing app source.
+          # AndroidX is enabled in the CI checkout; keep the explicit property
+          # as an additional guard for the original 0.2.0 WorkManager dependency.
           "$SHECAN_GRADLE" --no-daemon --console=plain --stacktrace \
             -Pandroid.useAndroidX=true \
             :app:lintDebug :app:assembleDebug \
