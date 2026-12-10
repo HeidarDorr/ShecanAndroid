@@ -127,7 +127,7 @@ public final class MainActivity extends Activity {
         LinearLayout about=card(root);
         addText(about,"دقیقاً چه چیزی را روشن می‌کنید؟",19,TEXT,true);
         addText(about,"دکمهٔ این اپ و کاشی بالای گوشی، فقط آپدیت‌کنندهٔ IP حساب شکن را روشن و خاموش می‌کنند. این اپ DNS را تنظیم نمی‌کند، VPN نیست و گارد ویندوز را ندارد.",14,TEXT,false);
-        addText(about,"حالت کم‌مصرف: بدون WakeLock، تایمر تکرارشونده، پینگ، بررسی عمومی IP، آمارگیری یا تبلیغ. در حالت فعال درخواست‌ها فقط هنگام رویدادهای لازم زمان‌بندی می‌شوند.",13,MUTED,false);
+        addText(about,"حالت کم‌مصرف: بدون بیدارنگه‌داشتن دائمی دستگاه، تایمر تکرارشونده، پینگ، بررسی عمومی IP، آمارگیری یا تبلیغ. در حالت فعال درخواست‌ها فقط هنگام رویدادهای لازم زمان‌بندی می‌شوند.",13,MUTED,false);
         Button help=button(about,"راهنما و محدودیت‌ها",false); help.setOnClickListener(v -> showHelp());
         Button system=button(about,"تنظیمات سیستمِ این برنامه",false);
         system.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName()))));
@@ -177,7 +177,9 @@ public final class MainActivity extends Activity {
         statusTitle.setTextColor(color);
         history.setText("آخرین ثبت موفق: "+formatTime(hub.lastSuccessWall)
             +(hub.nextAttemptWall>0?"\nزودترین تلاش بعدی: "+formatTime(hub.nextAttemptWall):""));
-        stats.setText("شبکه: "+hub.transport+"\nتلاش‌های ثبت‌شده: "+hub.attempts+"  ·  موفق: "+hub.successes);
+        stats.setText("شبکه: "+hub.transport+"\nتلاش‌های ثبت‌شده: "+hub.attempts+"  ·  موفق: "+hub.successes
+            +(hub.httpCode>0?"\nآخرین HTTP: "+hub.httpCode:"")
+            +"\nنتیجهٔ آخر: "+Messages.resultDescription(Store.prefs(this).getString("worker_result","NOT_INSPECTED")));
         toggle.setText(hub.toggleOn()?"توقف پایش":(enabled?"ادامهٔ پایش":"فعال‌کردن پایش")); toggle.setEnabled(!saving);
         update.setEnabled(enabled&&!saving&&phase!=UpdateEngine.Phase.UPDATING);
         configured.setText(Store.configured(this)?"لینک رمزنگاری‌شده موجود است. برای حفظ آن، کادر را خالی بگذارید.":"هنوز لینکی ذخیره نشده است.");
@@ -256,7 +258,7 @@ public final class MainActivity extends Activity {
             +"۳. DNS شکن باید جداگانه طبق راهنمای رسمی تنظیم شده باشد. این اپ نه DNS را تغییر می‌دهد، نه VPN می‌سازد و نه برنامه‌های دیگر را مسدود می‌کند.\n\n"
             +"۴. هنگام VPN، آپدیت به‌طور پیش‌فرض مکث می‌کند تا IP اشتباه ثبت نشود. خاموش‌کردن این گزینه یعنی درخواست از مسیر پیش‌فرض همین برنامه ارسال شود؛ مسیر VPN دور زده نمی‌شود.\n\n"
             +"۵. در شبکهٔ ثابت تایمرِ بررسی اینترنت نداریم. تغییر IP عمومی مودم بدون تغییر شبکهٔ محلی ممکن است رویدادی به گوشی ندهد؛ بازشدن قفل پس از ۱۵ دقیقه یا دکمهٔ ثبت دوباره کمک می‌کند، ولی تشخیص فوری تضمین نیست.\n\n"
-            +"۶. پایش با NetworkCallback و کارهای یک‌بارهٔ WorkManager انجام می‌شود؛ سرویس دائمی و اعلان دائمی ندارد. در خواب عمیق، محدودیت باتری یا Force stop، اجرای فوری تضمین نمی‌شود. از معافیت باتری، آلارم دقیق و WakeLock استفاده نمی‌شود.\n\n"
+            +"۶. پایش با NetworkCallback و کارهای یک‌بارهٔ WorkManager انجام می‌شود؛ سرویس دائمی و اعلان دائمی ندارد. در خواب عمیق، محدودیت باتری یا Force stop، اجرای فوری تضمین نمی‌شود. اپ معافیت باتری یا آلارم دقیق درخواست نمی‌کند؛ WorkManager ممکن است فقط هنگام اجرای کار قفل بیداری کوتاه‌مدت بگیرد.\n\n"
             +"۷. استفادهٔ هم‌زمان از لینک مشترک روی موبایل و کامپیوتر ممکن است ثبت IP یک دستگاه را جایگزین دیگری کند؛ محدودیت طرح شکن خود را بررسی کنید.\n\n"
             +"این نسخه در محیط تولید روی Pixel 7 آزمایش نشده؛ مصرف واقعی باتری نیاز به اندازه‌گیری روی گوشی دارد.")
             .setPositiveButton("متوجه شدم",null).show();

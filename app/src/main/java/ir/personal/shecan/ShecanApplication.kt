@@ -72,23 +72,24 @@ object NetworkEvents {
             registered = true
         } catch (_: RuntimeException) { /* App can retry registration on next process start. */ }
     }
-    fun enqueue(context: Context, reason: String, replace: Boolean = false) {
+    @JvmOverloads fun enqueue(context: Context, reason: String, replace: Boolean = false, failures: Int = 0) {
         if (!Store.enabled(context) || !Store.configured(context)) return
         WorkManager.getInstance(context).cancelUniqueWork("shecan-delayed")
         val req = OneTimeWorkRequestBuilder<ShecanUpdateWorker>()
             .setInitialDelay(if (reason == "network" || reason == "link" || reason == "network-lost" || reason == "capabilities") 1_500L else 0L, TimeUnit.MILLISECONDS)
-            .setInputData(workDataOf("reason" to reason))
+            .setInputData(workDataOf("reason" to reason, "failures" to failures))
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
             .build()
         WorkManager.getInstance(context).enqueueUniqueWork(
             "shecan-update", if (replace) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP, req
         )
     }
-    fun enqueueDelayed(context: Context, delayMs: Long) {
+    @JvmOverloads fun enqueueDelayed(context: Context, delayMs: Long, failures: Int = 0) {
         if (!Store.enabled(context) || !Store.configured(context)) return
         val safeDelay = delayMs.coerceAtLeast(30_000L).coerceAtMost(7L * 24 * 60 * 60 * 1000)
         val req = OneTimeWorkRequestBuilder<ShecanDelayedWorker>()
-            .setInitialDelay(safeDelay, TimeUnit.MILLISECONDS).build()
+            .setInitialDelay(safeDelay, TimeUnit.MILLISECONDS)
+            .setInputData(workDataOf("failures" to failures)).build()
         WorkManager.getInstance(context).enqueueUniqueWork("shecan-delayed", ExistingWorkPolicy.REPLACE, req)
     }
     fun cancel(context: Context) {
@@ -99,7 +100,7 @@ object NetworkEvents {
 
 class ShecanDelayedWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, params) {
     override fun doWork(): Result {
-        NetworkEvents.enqueue(applicationContext, "deferred-retry", false)
+        NetworkEvents.enqueue(applicationContext, "deferred-retry", false, inputData.getInt("failures", 0))
         return Result.success()
     }
 }

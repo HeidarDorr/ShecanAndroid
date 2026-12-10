@@ -1,0 +1,11 @@
+Original 0.2.0 production Reply.java:
+HTTP 200 + 192.0.2.1 => UNKNOWN
+HTTP 200 + ok => UNKNOWN
+HTTP 200 + good 192.0.2.1 => SUCCESS
+HTTP 200 + <html>ok</html> => UNKNOWN
+
+Patched 0.2.1 production Reply.java:
+HTTP 200 + 192.0.2.1 => SUCCESS
+HTTP 200 + ok => SUCCESS
+HTTP 200 + good 192.0.2.1 => SUCCESS
+HTTP 200 + <html>ok</html> => UNKNOWN

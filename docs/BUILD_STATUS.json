@@ -1,16 +1,18 @@
 {
-  "version": "0.2.0",
-  "source_state": "implemented; Android build not run in this environment",
-  "host_core_tests": "passed: 109616 assertions",
-  "structural_checks": "passed: 49 checks",
-  "java_syntax": "passed: 13 production Java files parsed; no Android symbol resolution",
-  "architecture": "Kotlin WorkManager one-shot; process-scoped NetworkCallback; no permanent foreground service",
-  "device_tested": false,
-  "apk_built": false,
-  "notes": [
-    "Android Gradle/Kotlin compilation and Lint remain unverified.",
-    "Legacy UI and tested core helpers remain Java as a staged Kotlin migration.",
-    "WorkManager is deferred and does not guarantee real-time background execution.",
-    "Shecan response tokens are based on inspected Windows executable behavior and still require validation against current official behavior and a real account."
-  ]
+  "version": "0.2.1",
+  "revision": "runtimefix3",
+  "source_delivery": true,
+  "android_assembly_executed": false,
+  "android_lint_executed": false,
+  "pixel7_runtime_tested": false,
+  "live_authenticated_shecan_request_tested": false,
+  "battery_measured": false,
+  "java_core_assertions_passed": 109640,
+  "production_worker_host_scenarios_passed": 26,
+  "production_worker_host_assertions_passed": 172,
+  "host_apis_are_fakes": true,
+  "general_structural_checks_passed": 52,
+  "runtimefix_structural_checks_passed": 38,
+  "icon_original_rgba_exact_match": true,
+  "report": "runtimefix3/RUNTIME_FIX_REPORT_FA.md"
 }

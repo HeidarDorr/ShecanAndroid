@@ -34,7 +34,7 @@ final class Vault {
         byte[] ciphertext=cipher.doFinal(url.getBytes(StandardCharsets.UTF_8));
         String stored=Base64.encodeToString(cipher.getIV(),Base64.NO_WRAP)+":"
                 +Base64.encodeToString(ciphertext,Base64.NO_WRAP);
-        if (!Store.prefs(c).edit().putString("encrypted_url_v1",stored).commit())
+        if (!Store.saveCredential(c,stored))
             throw new IllegalStateException("Could not save credential");
     }
     static synchronized String load(Context c) throws Exception {
@@ -51,7 +51,7 @@ final class Vault {
         finally { java.util.Arrays.fill(clear,(byte)0); }
     }
     static synchronized void clear(Context c) throws Exception {
-        if (!Store.prefs(c).edit().remove("encrypted_url_v1").remove("last_success_wall").commit())
+        if (!Store.clearCredential(c))
             throw new IllegalStateException("Could not clear credential");
         KeyStore ks=KeyStore.getInstance("AndroidKeyStore"); ks.load(null); ks.deleteEntry(ALIAS);
         // Request cooldown intentionally survives credential removal.

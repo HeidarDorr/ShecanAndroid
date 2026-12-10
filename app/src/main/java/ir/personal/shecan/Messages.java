@@ -20,6 +20,7 @@ final class Messages {
             case RETRY_EXHAUSTED -> "ثبت هنوز تأیید نشده";
             case AUTH_ERROR -> "لینک یا دسترسی رد شد";
             case CONFIG_ERROR -> "تنظیمات نیاز به بررسی دارد";
+            case RESPONSE_ERROR -> "پاسخ سرور تأیید نشد";
             case MONITOR_ERROR -> "پایش سیستم شروع نشد";
             case STOPPED -> "سرویس در حال اجرا نیست";
         };
@@ -40,8 +41,35 @@ final class Messages {
             case RETRY_EXHAUSTED -> "تلاش‌های خودکار این نوبت تمام شد؛ منتظر تغییر شبکه، بازشدن قفل پس از فاصلهٔ کافی یا دکمهٔ ثبت دوباره می‌مانیم.";
             case AUTH_ERROR -> "لینک شخصی و اعتبار اشتراک را بررسی کنید. برای این خطا تلاش دوره‌ای انجام نمی‌شود.";
             case CONFIG_ERROR -> "لینک ذخیره نشده یا رمزگشایی آن ممکن نیست. لینک را دوباره از پنل خود وارد و ذخیره کنید.";
+            case RESPONSE_ERROR -> "سرور پاسخ داد، اما پاسخ تأییدشدهٔ ثبت IP دریافت نشد. HTTP 200 به‌تنهایی موفقیت نیست؛ گزارش عیب‌یابی را ذخیره کنید.";
             case MONITOR_ERROR -> "ثبت مشاهده‌گر شبکه یا سرویس مجاز نشد. برنامه را دوباره باز کنید و محدودیت‌های سیستم را بررسی کنید.";
             case STOPPED -> "حالت فعال ذخیره شده، اما اجرای سرویس تأیید نشده است. بازکردن اپ می‌تواند آن را دوباره شروع کند.";
         };
     }
+    static String resultDescription(String result) {
+        return switch(result) {
+            case "SUCCESS" -> "ثبت IP تأیید شد";
+            case "IPV4_LITERAL" -> "نشانی IPv4 معتبر دریافت شد";
+            case "TOKEN_OK" -> "پاسخ OK دریافت شد";
+            case "HTML_UNRECOGNIZED" -> "صفحهٔ HTML؛ نه پاسخ شناخته‌شدهٔ ثبت IP";
+            case "JSON_UNRECOGNIZED" -> "پاسخ JSON ناشناخته";
+            case "TEXT_UNRECOGNIZED" -> "قالب پاسخ متنی شناخته نشد";
+            case "EMPTY" -> "پاسخ خالی";
+            case "TOO_LARGE", "BODY_TOO_LARGE" -> "پاسخ بزرگ‌تر از حد مجاز";
+            case "HTTP_AUTH", "TOKEN_AUTH", "AUTH" -> "دسترسی از طرف سرور رد شد";
+            case "HTTP_RETRY", "TOKEN_RETRY", "SERVER_RETRY" -> "خطای موقت یا محدودیت سرور";
+            case "HTTP_UNEXPECTED", "HTTP_STATUS" -> "کد HTTP غیرمنتظره";
+            case "DNS" -> "نام سرور در این شبکه پیدا نشد";
+            case "TIMEOUT" -> "مهلت دریافت پاسخ تمام شد";
+            case "TLS" -> "ارتباط امن TLS برقرار نشد";
+            case "NETWORK_IO" -> "خطای انتقال داده";
+            case "NO_NETWORK" -> "شبکهٔ قابل استفاده موجود نیست";
+            case "VPN_PAUSED" -> "مکث به‌دلیل VPN";
+            case "VAULT_ERROR", "URL_INVALID" -> "لینک ذخیره‌شده قابل استفاده نیست";
+            case "COOLDOWN" -> "رعایت فاصلهٔ درخواست‌ها";
+            case "INTERNAL_ERROR" -> "خطای داخلی؛ گزارش را ذخیره کنید";
+            default -> "هنوز نتیجهٔ تازه‌ای ثبت نشده";
+        };
+    }
+
 }

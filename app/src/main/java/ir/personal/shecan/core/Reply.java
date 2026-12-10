@@ -5,35 +5,55 @@ import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 
-/** Conservative reply classification, based on the visible tokens in the supplied executable.
- * Unknown HTML/JSON/text is never accepted just because HTTP was 200. */
+/** Conservative classification compatible with the supplied Windows 1.1.4 parser.
+ * Bare IPv4 and exact "ok" are accepted there as well as the existing tokens.
+ * Unknown HTML/JSON/text is never accepted just because HTTP was 200.
+ * Evidence contains only fixed categories; never retain the body or an IP address. */
 public final class Reply {
     public enum Kind { SUCCESS, AUTH_ERROR, RETRY, UNKNOWN, CANCELLED }
+    public enum Evidence { NOT_INSPECTED, HTTP_AUTH, HTTP_RETRY, HTTP_UNEXPECTED,
+        EMPTY, TOO_LARGE, TOKEN_SUCCESS, TOKEN_OK, IPV4_LITERAL, DYNDNS_WITH_IP,
+        TOKEN_AUTH, TOKEN_RETRY, HTML_UNRECOGNIZED, JSON_UNRECOGNIZED, TEXT_UNRECOGNIZED }
+    public final Evidence evidence;
     public final Kind kind;
     public final int httpCode;
     public final long retryAfterMs;
     public Reply(Kind kind, int code, long retryAfterMs) {
+        this(kind, code, retryAfterMs, Evidence.NOT_INSPECTED);
+    }
+    public Reply(Kind kind, int code, long retryAfterMs, Evidence evidence) {
         this.kind = kind; this.httpCode = code; this.retryAfterMs = Math.max(0, retryAfterMs);
+        this.evidence = evidence;
     }
     public static Reply parse(int code, String body, String retryAfter, long wallNow) {
         long delay = parseRetryAfter(retryAfter, wallNow);
-        if (code == 401 || code == 403) return new Reply(Kind.AUTH_ERROR, code, delay);
-        if (code == 429 || code >= 500) return new Reply(Kind.RETRY, code, delay);
-        if (code < 200 || code >= 300 || body == null || body.length() > 4096)
-            return new Reply(Kind.UNKNOWN, code, delay);
+        if (code == 401 || code == 403) return new Reply(Kind.AUTH_ERROR, code, delay, Evidence.HTTP_AUTH);
+        if (code == 408 || code == 429 || code >= 500)
+            return new Reply(Kind.RETRY, code, delay, Evidence.HTTP_RETRY);
+        if (code < 200 || code >= 300 || code == 204 || code == 205)
+            return new Reply(Kind.UNKNOWN, code, delay, Evidence.HTTP_UNEXPECTED);
+        if (body == null) return new Reply(Kind.UNKNOWN, code, delay, Evidence.EMPTY);
+        if (body.length() > 4096) return new Reply(Kind.UNKNOWN, code, delay, Evidence.TOO_LARGE);
         String s = body.trim();
         if (s.startsWith("\ufeff")) s = s.substring(1).trim();
         s = s.toLowerCase(Locale.ROOT);
+        if (s.isEmpty()) return new Reply(Kind.UNKNOWN, code, delay, Evidence.EMPTY);
         if (s.equals("good") || s.equals("nochg") || s.equals("success") || s.equals("updated"))
-            return new Reply(Kind.SUCCESS, code, delay);
+            return new Reply(Kind.SUCCESS, code, delay, Evidence.TOKEN_SUCCESS);
+        if (s.equals("ok")) return new Reply(Kind.SUCCESS, code, delay, Evidence.TOKEN_OK);
+        // Exact dotted-quad only. No DNS resolution, JSON search or substring match.
+        if (ipv4Literal(s)) return new Reply(Kind.SUCCESS, code, delay, Evidence.IPV4_LITERAL);
         if (s.startsWith("good ") && ipLiteral(s.substring(5).trim())
                 || s.startsWith("nochg ") && ipLiteral(s.substring(6).trim()))
-            return new Reply(Kind.SUCCESS, code, delay);
+            return new Reply(Kind.SUCCESS, code, delay, Evidence.DYNDNS_WITH_IP);
         if (s.equals("badauth") || s.equals("forbidden") || s.equals("notfqdn") || s.equals("nohost")
                 || s.equals("invalid") || s.equals("unauthorized") || s.equals("abuse"))
-            return new Reply(Kind.AUTH_ERROR, code, delay);
-        if (s.equals("dnserr") || s.equals("911")) return new Reply(Kind.RETRY, code, delay);
-        return new Reply(Kind.UNKNOWN, code, delay);
+            return new Reply(Kind.AUTH_ERROR, code, delay, Evidence.TOKEN_AUTH);
+        if (s.equals("dnserr") || s.equals("911"))
+            return new Reply(Kind.RETRY, code, delay, Evidence.TOKEN_RETRY);
+        Evidence shape = s.startsWith("<") ? Evidence.HTML_UNRECOGNIZED
+                : s.startsWith("{") || s.startsWith("[") ? Evidence.JSON_UNRECOGNIZED : Evidence.TEXT_UNRECOGNIZED;
+        return new Reply(Kind.UNKNOWN, code, delay, shape);
     }
     private static boolean ipLiteral(String s) {
         if (s.length() > 45 || s.isEmpty()) return false;
@@ -42,6 +62,10 @@ public final class Reply {
             if (!s.matches("[0-9a-f:.]+")) return false;
             try { InetAddress.getByName(s); return true; } catch (Exception ignored) { return false; }
         }
+        return ipv4Literal(s);
+    }
+    private static boolean ipv4Literal(String s) {
+        if (s.length() < 7 || s.length() > 15) return false;
         String[] parts = s.split("\\.", -1);
         if (parts.length != 4) return false;
         for (String p : parts) {

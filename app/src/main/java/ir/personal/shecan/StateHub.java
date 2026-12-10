@@ -73,15 +73,15 @@ final class StateHub {
     }
     void refresh() {
         main();
-        if(Store.enabled(app)) {
-            phase=phaseFromStored(app);
-            lastSuccessWall=Store.historicalSuccess(app);
-            attempts=Store.prefs(app).getLong("worker_attempts",0);
-            successes=Store.prefs(app).getLong("worker_successes",0);
-            httpCode=Store.prefs(app).getInt("worker_http",0);
-            alive=true;
-        } else { phase=UpdateEngine.Phase.DISABLED; alive=false; }
-        notifyListeners();
+        android.content.SharedPreferences p=Store.prefs(app);
+        lastSuccessWall=Store.historicalSuccess(app);
+        attempts=p.getLong("worker_attempts",0); successes=p.getLong("worker_successes",0);
+        httpCode=p.getInt("worker_http",0); failures=p.getInt("worker_failures",0);
+        discarded=p.getLong("worker_discarded",0);
+        nextAttemptWall=Store.enabled(app)?p.getLong("worker_next_wall",0):0;
+        transport=p.getString("worker_network","نامشخص");
+        alive=Store.enabled(app); starting=false;
+        external(alive?phaseFromStored(app):UpdateEngine.Phase.DISABLED);
     }
     void setTransport(String value) {
         main(); if(!transport.equals(value)) { transport=value; notifyListeners(); }

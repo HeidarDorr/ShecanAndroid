@@ -1,0 +1,37 @@
+app/src/main/java/ir/personal/shecan/ShecanUpdateWorker.kt:89:47: warning: 'constructor URL(String!)' is deprecated. Deprecated in Java
+            val conn = network.openConnection(URL(url)) as HttpsURLConnection
+                                              ^
+tests/WorkerHostTests.kt:33:24: warning: 'constructor URL(String!)' is deprecated. Deprecated in Java
+    HttpsURLConnection(URL("https://ddns.shecan.ir/update?password=HOST_TEST_SECRET")) {
+                       ^
+tests/host-stubs/androidx/work/Builders.kt:7:34: warning: parameter 'executor' is never used
+ class Builder { fun setExecutor(executor: Executor): Builder = this; fun build() = Configuration() }
+                                 ^
+PASS scenario: bare IPv4 is confirmed by the production worker
+PASS scenario: exact OK and existing success tokens
+PASS scenario: HTML, JSON, IP substrings and empty HTTP 200 are not false successes
+PASS scenario: authentication response is not retried
+PASS scenario: redirect and 404 are not mislabeled as bad credentials
+PASS scenario: 429 respects Retry-After and terminates after four attempts
+PASS scenario: 5xx retries also terminate after four attempts
+PASS scenario: HTTP 408 is a transient error
+PASS scenario: DNS, timeout, TLS and IO have safe distinct error categories
+PASS scenario: response over 4096 bytes is rejected
+PASS scenario: canceled worker cannot publish a success
+PASS scenario: network handover discards the old reply
+PASS scenario: replacement credential invalidates in-flight results
+PASS scenario: disable then reenable cannot resurrect an old success
+PASS scenario: disabled app does not open a connection
+PASS scenario: VPN pause does not change VPN or send a request
+PASS scenario: no network waits for an event instead of an idle timer
+PASS scenario: minimum request interval schedules once without an extra HTTP request
+PASS scenario: result evidence survives switching monitoring off
+PASS scenario: diagnostics never export body, IP, token, or content-type parameters
+PASS scenario: safe worker history has a fixed upper bound
+PASS scenario: network event burst coalesces into one delayed job
+PASS scenario: unknown response is distinguishable from connection failure
+PASS scenario: huge Retry-After is not truncated into an early authenticated request
+PASS scenario: successful retry clears transient failure count and leaves no recurring work
+PASS scenario: vault failure is explicit and never launches HTTP
+PASS: 26 production-worker host scenarios; 172 assertions.
+Scope: actual Kotlin worker/scheduler and Java state/diagnostics with fake platform APIs. Not Android APK compilation, real HTTP, device lifecycle, Doze, or battery measurement.

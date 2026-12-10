@@ -39,13 +39,24 @@ public final class CoreTests {
         }
     }
     private static void replies() {
-        for(String s:List.of("good","nochg","success","updated"," GOOD \n","\ufeffsuccess",
+        for(String s:List.of("good","nochg","success","updated","ok"," OK \n","192.0.2.1","203.0.113.8"," GOOD \n","\ufeffsuccess",
             "good 1.2.3.4","nochg 255.255.255.255","good 2001:db8::1","nochg ::ffff:192.0.2.1"))
             eq(Reply.parse(200,s,null,0).kind,Reply.Kind.SUCCESS,"success grammar");
         for(String s:List.of("", "unsuccessful", "not success", "{\"success\":true}","<html>success</html>",
             "good evil.example", "good 1.2.3.4 bad", "good 256.0.0.1", "good 01.2.3.4", "good 1", "good ::g", "good 1:2:3",
             "updated but invalid", "success\nerror", "a".repeat(4097)))
             eq(Reply.parse(200,s,null,0).kind,Reply.Kind.UNKNOWN,"unconfirmed grammar");
+        eq(Reply.parse(200,"192.0.2.1",null,0).evidence,Reply.Evidence.IPV4_LITERAL,"bare IPv4 evidence");
+        eq(Reply.parse(200,"ok",null,0).evidence,Reply.Evidence.TOKEN_OK,"OK evidence");
+        for(String s:List.of("192.0.2.256","192.0.2","192.0.2.1:443","192.0.2.1.example",
+                "192.0.2.1 error","http://192.0.2.1","192.0.2.1\ninvalid","01.2.3.4","ok invalid",
+                "not ok","{\"ip\":\"192.0.2.1\"}","<html>192.0.2.1</html>","2001:db8::1"))
+            eq(Reply.parse(200,s,null,0).kind,Reply.Kind.UNKNOWN,"never accept an IP substring");
+        eq(Reply.parse(200,"<html>ok</html>",null,0).evidence,Reply.Evidence.HTML_UNRECOGNIZED,"safe HTML diagnosis");
+        eq(Reply.parse(200,"{\"ok\":true}",null,0).evidence,Reply.Evidence.JSON_UNRECOGNIZED,"safe JSON diagnosis");
+        eq(Reply.parse(408,"ok",null,0).kind,Reply.Kind.RETRY,"HTTP timeout is retryable");
+        eq(Reply.parse(500,"192.0.2.1",null,0).kind,Reply.Kind.RETRY,"server status overrides IP");
+        eq(Reply.parse(204,"192.0.2.1",null,0).kind,Reply.Kind.UNKNOWN,"204 cannot confirm IP");
         for(String s:List.of("badauth","forbidden","notfqdn","nohost","invalid","unauthorized","abuse"))
             eq(Reply.parse(200,s,null,0).kind,Reply.Kind.AUTH_ERROR,"auth grammar");
         for(int code:new int[]{301,302,307,308,404,204})

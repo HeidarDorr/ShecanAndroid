@@ -12,7 +12,7 @@ public final class UpdateEngine {
     public enum Gate { READY, NO_NETWORK, VPN, CAPTIVE, BLOCKED, IDLE }
     public enum Phase { DISABLED, STARTING, NO_NETWORK, VPN_PAUSED, CAPTIVE, BLOCKED,
         SLEEPING, WAITING, UPDATING, CONFIRMED, RETRY_WAIT, RETRY_EXHAUSTED, AUTH_ERROR,
-        CONFIG_ERROR, MONITOR_ERROR, STOPPED }
+        CONFIG_ERROR, MONITOR_ERROR, RESPONSE_ERROR, STOPPED }
     public interface Port {
         void publish(Snapshot snapshot);
         void scheduleAt(long elapsedDeadline);

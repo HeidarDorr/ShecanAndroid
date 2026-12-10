@@ -2,14 +2,16 @@ plugins { id("com.android.application") }
 val personalKeystore = providers.environmentVariable("SHECAN_KEYSTORE_FILE").orNull
 android {
     namespace = "ir.personal.shecan"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 0 }
+    }
     buildToolsVersion = "36.0.0"
     defaultConfig {
         applicationId = "ir.personal.shecan"
         minSdk = 34
         targetSdk = 37
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.2.1"
     }
     buildFeatures { buildConfig = true }
     signingConfigs {

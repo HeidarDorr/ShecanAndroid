@@ -1,5 +1,5 @@
 # Build locally on Windows. The first run downloads Gradle from its official distribution service.
-# Android SDK platform 37 + build-tools 36.0.0 and JDK 17 must already be installed.
+# Android SDK platform 37.0 + build-tools 36.0.0 and JDK 17 must already be installed.
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot -Parent)
 $version = '9.4.1'
@@ -10,8 +10,8 @@ if (-not $env:ANDROID_HOME) {
     if ($env:ANDROID_SDK_ROOT) { $env:ANDROID_HOME = $env:ANDROID_SDK_ROOT }
     elseif (Test-Path "$env:LOCALAPPDATA\Android\Sdk") { $env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk" }
 }
-if (-not $env:ANDROID_HOME -or -not (Test-Path "$env:ANDROID_HOME\platforms\android-37\android.jar")) {
-    throw 'Install Android SDK platform 37 in Android Studio > SDK Manager, then set ANDROID_HOME.'
+if (-not $env:ANDROID_HOME -or -not (Test-Path "$env:ANDROID_HOME\platforms\android-37.0\android.jar")) {
+    throw 'Install Android SDK platform 37.0 in Android Studio > SDK Manager, then set ANDROID_HOME.'
 }
 if (-not (Test-Path "$env:ANDROID_HOME\build-tools\36.0.0")) {
     throw 'Install Android SDK Build-Tools 36.0.0 in SDK Manager.'

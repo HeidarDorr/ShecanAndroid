@@ -12,7 +12,20 @@ final class Store {
     private Store() {}
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences("settings", Context.MODE_PRIVATE); }
     static boolean enabled(Context c) { return prefs(c).getBoolean("enabled",false); }
-    static boolean setEnabled(Context c, boolean v) { return prefs(c).edit().putBoolean("enabled",v).commit(); }
+    static synchronized boolean setEnabled(Context c, boolean v) {
+        return prefs(c).edit().putBoolean("enabled",v)
+            .putLong("worker_generation",generation(c)+1).commit();
+    }
+    static long generation(Context c) { return prefs(c).getLong("worker_generation",0); }
+    static synchronized boolean saveCredential(Context c, String encrypted) {
+        return prefs(c).edit().putString("encrypted_url_v1",encrypted)
+            .putLong("worker_generation",generation(c)+1).remove("last_success_wall")
+            .putString("worker_phase","STARTING").commit();
+    }
+    static synchronized boolean clearCredential(Context c) {
+        return prefs(c).edit().remove("encrypted_url_v1").remove("last_success_wall")
+            .putLong("worker_generation",generation(c)+1).commit();
+    }
     static boolean configured(Context c) { return prefs(c).contains("encrypted_url_v1"); }
     static boolean autoStart(Context c) { return prefs(c).getBoolean("auto_start",true); }
     static boolean pauseVpn(Context c) { return prefs(c).getBoolean("pause_vpn",true); }

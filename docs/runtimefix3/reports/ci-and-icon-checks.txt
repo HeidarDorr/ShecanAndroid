@@ -1,0 +1,7 @@
+PASS: Codemagic YAML parsed; 6 Bash scripts passed bash -n.
+PASS: Inline Python parsed; SDK37.0 configuration applied to a temporary 0.2.1 checkout without changes.
+PASS: Gradle version remains 9.4.1; Android API37 target and platform37.0 remain configured.
+PASS: Both versionName and APK artifact name are 0.2.1.
+PASS: Launcher PNG RGBA pixels exactly match the original Windows ICO 256x256 frame.
+PASS: Top-left pixel of original artwork is transparent; adaptive background is explicitly green.
+Scope: No real Codemagic job, Android resource rendering, device installation or server request.

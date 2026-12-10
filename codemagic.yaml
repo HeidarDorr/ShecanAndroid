@@ -1,4 +1,4 @@
-# ShecanAndroid 0.2.0 - SDK 37.0 buildfix 1 (2026-12-09).
+# ShecanAndroid 0.2.1 runtimefix 3, including SDK37.0 and WorkManager initialization fixes.
 # Replaces the original codemagic.yaml. Put it at the repository root.
 # Corrects the SDK package AND the compileSdk DSL in the build checkout.
 # Does not change application behavior, targetSdk, minSdk, app version or GitHub source.
@@ -55,6 +55,7 @@ workflows:
           bash tools/test-core.sh 2>&1 | tee "$CM_BUILD_DIR/ci-reports/core-tests.txt"
           java tools/JavaSyntaxCheck.java 2>&1 | tee "$CM_BUILD_DIR/ci-reports/java-syntax.txt"
           python3 tools/check-contracts.py 2>&1 | tee "$CM_BUILD_DIR/ci-reports/source-contracts.txt"
+          python3 tools/check-runtimefix3.py 2>&1 | tee "$CM_BUILD_DIR/ci-reports/runtimefix3-contracts.txt"
 
       - name: Install the pinned Gradle distribution
         script: |
@@ -210,9 +211,9 @@ workflows:
           [[ -s "$APK" ]] || { echo 'Build completed without the expected APK.' >&2; exit 1; }
           "$ANDROID_HOME/build-tools/${SHECAN_BUILD_TOOLS}/apksigner" verify --verbose --print-certs "$APK" \
             2>&1 | tee "$CM_BUILD_DIR/ci-reports/apk-signature.txt"
-          cp "$APK" "$CM_BUILD_DIR/ci-output/ShecanAndroid-0.2.0-debug.apk"
+          cp "$APK" "$CM_BUILD_DIR/ci-output/ShecanAndroid-0.2.1-debug.apk"
           cd "$CM_BUILD_DIR/ci-output"
-          shasum -a 256 ShecanAndroid-0.2.0-debug.apk > SHA256SUMS.txt
+          shasum -a 256 ShecanAndroid-0.2.1-debug.apk > SHA256SUMS.txt
           printf '%s\n' \
             'Debug APK for testing, not a Play Store release.' \
             'Fresh CI machines may use different debug signing keys. Stable upgrades need a persistent private signing key.' \

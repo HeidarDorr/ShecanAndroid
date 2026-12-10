@@ -1,0 +1,2 @@
+PASS: 38 runtimefix3 structural checks.
+Scope: source/resource contracts only; not Android compilation, Lint, rendering or device tests.

@@ -1,17 +1,13 @@
-# Shecan Android 0.2.0 architecture
+# Architecture — 0.2.1
 
-## Changes from 0.1.0
-- Kotlin Android integration added; the deterministic protocol reducer and tested legacy UI helpers remain Java for low-risk incremental migration.
-- Removed the permanent Foreground Service and its notification/FGS permissions.
-- A process-scoped `ConnectivityManager.registerDefaultNetworkCallback` observer enqueues a unique one-time WorkManager job on default-network and link-property events.
-- `ShecanUpdateWorker` performs one bounded HTTPS request; WorkManager owns deferred exponential retry.
-- Boot/package replacement uses the existing receiver to enqueue recovery only when user preference is enabled. No HTTP work runs in a receiver.
-- Quick Settings tile remains a real `TileService`; it toggles the persisted desired state and queues/cancels work.
-- No periodic work, polling loop, alarm, wake lock, DNS modification, VPN service, or permanent foreground service.
+Application process-scoped default-network callback → unique one-shot WorkManager job → bounded HTTPS GET → strict response parser → shared preferences / main-thread StateHub → Activity / Quick Settings tile / diagnostics.
 
-## Deliberate limitations
-- A process-scoped callback is not a permanent OS listener. If Android kills the app process, a network transition can be missed until process recreation, a boot/package event, app resume, or manual update. WorkManager is deferred and not real-time.
-- WorkManager jobs can be delayed by Doze, quotas, battery saver, and OEM policies.
-- Link properties do not expose every public-IP change behind NAT.
-- This is a staged Kotlin migration: Activity and small storage/UI helpers remain Java; new scheduling and worker integration are Kotlin.
-- No device validation or APK build is claimed unless the build report says so.
+Only fixed status categories are persisted. Credential storage uses Android Keystore AES-GCM; original URL validation remains in Endpoint. IPv4-only response and exact `ok` recognition are based on the provided Windows 1.1.4 executable, not an independently published complete service contract.
+
+The WorkManager executor is serial. OS events coalesce using a one-shot initial delay; no recurring network timer is added. Persistent request cooldown and server Retry-After are enforced before HTTP. Error budget is propagated through delayed jobs; it is not reset when a replacement Worker is constructed. Unknown bodies and auth errors do not have automatic retry loops.
+
+Control/credential generation, stopped state, and current network are checked before accepting results. Already-sent requests cannot be recalled from the server. Network changes around OS callback delivery are not made atomic with remote HTTP side effects.
+
+No permanent foreground service means callbacks do not survive process death. WorkManager execution can be deferred by Android; there is no guarantee of immediate boot/handover handling or detection of all public-IP changes. This patch does not change those architectural constraints.
+
+Host fake-platform tests exercise production Kotlin workers and Java state/diagnostic code. They are NOT Android instrumentation tests and do not simulate scheduler timing, lifecycle, hardware, real TLS, Keystore or battery.
